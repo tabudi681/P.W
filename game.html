@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Vibrant Runner - No Star</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.2/p5.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.2/addons/p5.sound.min.js"></script>
+  <style>
+    html,body {
+      height: 100%;
+      margin: 0;
+      background: #efefef;
+      font-family: Arial, sans-serif;
+    }
+    #game-container {
+       flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+    }
+    .canvas-wrapper {
+      position: relative;
+      max-width: 1000px;
+      width: 100%;
+      border: 2px solid #333;
+      border-radius: 6px;
+    }
+    .game-button {
+      position: absolute;
+      z-index: 20;
+      background-color: #228B22;
+      color: #fff;
+      border: none;
+      padding: 8px 12px;
+      font-weight: bold;
+      border-radius: 6px;
+      cursor: pointer;
+      user-select: none;
+
+      container canvas {
+      max-width: 100%;
+      max-height: 100%;
+      border: 2px solid #333;
+      border-radius: 6px;
+    }
+
+
+      
+    }
+    @media (max-width: 480px) {
+      .game-button { padding: 6px 8px; font-size: 13px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <div class="canvas-wrapper" id="canvas-wrapper"></div>
+  </div>
+
+<script>
+/* ---------- Globals ---------- */
+let player;
+let obstacles = [];
+let groundY;
+let score = 0;
+let highScore = 0;
+let gameSpeed = 6;
+let speedIncreaseRate = 0.0008;
+let gameOver = false;
+let gameStarted = false;
+let gamePaused = false;
+let scaleFactor = 1;
+let nextSpawnFrame = 0;
+let frameCountRun = 0;
+
+// Buttons
+let restartButton, pauseButton;
+
+/* Color palette */
+const PALETTE = {
+  BACKGROUND_SMOKE: '#4A4A4A',
+  BACKGROUND_GROUND: '#8B4513',
+  GROUND: '#A0522D',
+  PLAYER: '#228B22',
+  CACTUS: '#3CB371',
+  PTERO: '#9370DB',
+  TEXT_MAIN: '#FFFFFF',
+  OVERLAY_BG: 'rgba(0,0,0,0.6)',
+  OVERLAY_TEXT: '#FFFFFF'
+};
+
+/* ---------- p5 lifecycle ---------- */
+function setup() {
+  const wrapper = document.getElementById('canvas-wrapper');
+  let w = Math.min(windowWidth - 40, 900);
+  let h = Math.round(w * 0.25);
+  if (h < 140) h = 140;
+  const cnv = createCanvas(w, h);
+  cnv.parent('canvas-wrapper');
+
+  scaleFactor = height / 150;
+  groundY = height - 30 * scaleFactor;
+
+  player = new Player();
+  resetGame();
+
+  restartButton = createButton('RESTART (R)');
+  pauseButton = createButton('PAUSE (P)');
+
+  [restartButton, pauseButton].forEach(btn => {
+    btn.addClass('game-button');
+    btn.style('outline', 'none');
+    btn.style('box-shadow', '0 3px 6px rgba(0,0,0,0.25)');
+    btn.touchStarted = btn.touchStarted || function(){};
+  });
+
+  restartButton.mousePressed(restartGame);
+  pauseButton.mousePressed(togglePause);
+
+  positionButtons();
+  restartButton.hide();
+  pauseButton.hide();
+
+  let s = localStorage.getItem('vibrantRunnerHighScore');
+  if (s) highScore = parseInt(s, 10) || 0;
+
+  wrapper.style.width = cnv.width + 'px';
+  wrapper.style.height = cnv.height + 'px';
+}
+
+function windowResized() {
+  let w = Math.min(windowWidth - 40, 1000);
+  let h = Math.round(w * 0.25);
+  if (h < 140) h = 140;
+  resizeCanvas(w, h);
+  scaleFactor = height / 150;
+  groundY = height - 30 * scaleFactor;
+
+  const wrapper = document.getElementById('canvas-wrapper');
+  wrapper.style.width = width + 'px';
+  wrapper.style.height = height + 'px';
+
+  if (player) {
+    player.w = 20 * scaleFactor;
+    player.h = 20 * scaleFactor;
+    player.x = 40 * scaleFactor;
+    player.gravity = 0.5 * scaleFactor;
+    player.jumpStrength = -8 * scaleFactor;
+  }
+  positionButtons();
+}
+
+function draw() {
+  let c1 = color(PALETTE.BACKGROUND_SMOKE);
+  let c2 = color(PALETTE.BACKGROUND_GROUND);
+  for (let y = 0; y < height; y++) {
+    let inter = map(y, 0, height, 0, 1);
+    let c = lerpColor(c1, c2, inter);
+    stroke(c);
+    line(0, y, width, y);
+  }
+
+  noStroke();
+  fill(255, 80);
+  let debrisSpeed = gameSpeed * 0.08;
+  ellipse((frameCount * debrisSpeed) % (width + 120) - 60, 30 * scaleFactor, 30 * scaleFactor, 14 * scaleFactor);
+  ellipse((frameCount * debrisSpeed * 0.6) % (width + 180) - 90, 20 * scaleFactor, 44 * scaleFactor, 18 * scaleFactor);
+
+  fill(PALETTE.GROUND);
+  rect(0, groundY - 15 * scaleFactor, width, 15 * scaleFactor);
+  fill(PALETTE.BACKGROUND_GROUND);
+  rect(0, groundY, width, 30 * scaleFactor);
+
+  if (!gameStarted) { drawStartScreen(); return; }
+  if (gamePaused) { drawPauseScreen(); return; }
+
+  if (!gameOver) {
+    score += 1;
+    if (score > highScore) {
+      highScore = score;
+      localStorage.setItem('vibrantRunnerHighScore', highScore);
+    }
+    gameSpeed += speedIncreaseRate;
+
+    player.update();
+    player.show();
+
+    if (frameCount >= nextSpawnFrame) {
+      if (random() < 0.85) {
+        let type = random() < 0.65 ? 'cactus' : 'ptero';
+        obstacles.push(new Obstacle(type));
+      }
+      let gapBase = constrain(map(gameSpeed, 6, 18, 45, 18), 18, 60);
+      nextSpawnFrame = frameCount + int(random(gapBase, gapBase + 28));
+    }
+
+    /* ---------- game change ---------- */
+
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+      obstacles[i].update();
+      obstacles[i].show();
+      if (obstacles[i].hits(player)) gameOver = true;
+      if (obstacles[i].x < -obstacles[i].w - 50) obstacles.splice(i, 1);
+    }
+
+    fill(PALETTE.TEXT_MAIN);
+    textSize(14 * scaleFactor);
+    textAlign(CENTER);
+    text("High Score: " + nf(highScore, 5, 0), width / 2, 22 * scaleFactor);
+    text("Score: " + nf(score, 5, 0), width / 2, 40 * scaleFactor);
+
+    frameCountRun = (frameCountRun + 1) % 20;
+    pauseButton.show();
+    restartButton.hide();
+
+  } else {
+    fill(PALETTE.OVERLAY_BG);
+    rect(0, 0, width, height);
+    fill(PALETTE.OVERLAY_TEXT);
+    textSize(28 * scaleFactor);
+    textAlign(CENTER);
+    text("GAME OVER", width / 2, height / 2 - 26 * scaleFactor);
+    textSize(16 * scaleFactor);
+    text("Score: " + floor(score), width / 2, height / 2 + 4 * scaleFactor);
+    text("Press R or click RESTART", width / 2, height / 2 + 28 * scaleFactor);
+    positionButtons();
+    restartButton.show();
+    pauseButton.hide();
+  }
+}
+
+/* ---------- Screens ---------- */
+function drawStartScreen() {
+  fill(PALETTE.OVERLAY_BG);
+  rect(0, 0, width, height);
+  fill(PALETTE.OVERLAY_TEXT);
+  textSize(26 * scaleFactor);
+  textAlign(CENTER);
+  text("WAR RUNNER", width / 2, height / 2 - 48 * scaleFactor);
+  textSize(14 * scaleFactor);
+  text("Press SPACE/UP or TAP to start & jump", width / 2, height / 2 - 18 * scaleFactor);
+  text("Press P to pause", width / 2, height / 2 + 18 * scaleFactor);
+  restartButton.hide();
+  pauseButton.hide();
+}
+
+function drawPauseScreen() {
+  fill(PALETTE.OVERLAY_BG);
+  rect(0, 0, width, height);
+  fill(PALETTE.OVERLAY_TEXT);
+  textSize(24 * scaleFactor);
+  textAlign(CENTER);
+  text("PAUSED", width / 2, height / 2 - 8 * scaleFactor);
+  textSize(14 * scaleFactor);
+  text("Press P to resume", width / 2, height / 2 + 14 * scaleFactor);
+  positionButtons();
+  pauseButton.show();
+}
+
+/* ---------- Input ---------- */
+function keyPressed() {
+  if (!gameStarted && (key === ' ' || key === 'ArrowUp')) { startGame(); player.jump(); return false; }
+  if ((key === ' ' || key === 'ArrowUp') && gameStarted && !gamePaused && !gameOver) { player.jump(); return false; }
+  if ((key === 'r' || key === 'R') && gameOver) restartGame();
+  if ((key === 'p' || key === 'P') && gameStarted) togglePause();
+}
+function touchStarted() {
+  if (!gameStarted) { startGame(); return false; }
+  if (gameStarted && !gamePaused && !gameOver) { player.jump(); return false; }
+}
+
+/* ---------- Game Controls ---------- */
+function startGame() {
+  if (!gameStarted) {
+    gameStarted = true;
+    pauseButton.show();
+    resetGame();
+  }
+}
+function restartGame() {
+  resetGame();
+  restartButton.hide();
+  pauseButton.show();
+  gameStarted = true;
+}
+function togglePause() {
+  if (!gameStarted || gameOver) return;
+  gamePaused = !gamePaused;
+  pauseButton.html(gamePaused ? 'RESUME (P)' : 'PAUSE (P)');
+}
+
+/* ---------- Helpers ---------- */
+function resetGame() {
+  score = 0;
+  gameSpeed = 6;
+  obstacles = [];
+  player = new Player();
+  gameOver = false;
+  gamePaused = false;
+  nextSpawnFrame = frameCount + int(random(30, 70));
+}
+function positionButtons() {
+  const wrapper = document.getElementById('canvas-wrapper');
+  const rect = wrapper.getBoundingClientRect();
+  if (restartButton) restartButton.position(rect.left + rect.width/2 - 56, rect.top + rect.height/2 + 18);
+  if (pauseButton) pauseButton.position(rect.left + rect.width - 110, rect.top + 12);
+}
+
+/* ---------- Player ---------- */
+class Player {
+  constructor() {
+    this.w = 20 * scaleFactor;
+    this.h = 20 * scaleFactor;
+    this.x = 40 * scaleFactor;
+    this.y = groundY - this.h;
+    this.vy = 0;
+    this.gravity = 0.5 * scaleFactor;
+    this.jumpStrength = -8 * scaleFactor;
+  }
+  update() {
+    this.vy += this.gravity;
+    this.y += this.vy;
+    if (this.y > groundY - this.h) {
+      this.y = groundY - this.h; this.vy = 0;
+    }
+  }
+  show() {
+    fill(PALETTE.PLAYER);
+    rect(this.x + 6 * scaleFactor, this.y, 8 * scaleFactor, 6 * scaleFactor);
+    rect(this.x + 4 * scaleFactor, this.y + 6 * scaleFactor, 12 * scaleFactor, 10 * scaleFactor);
+    fill('#4B5320');
+    rect(this.x + 6 * scaleFactor, this.y - 2 * scaleFactor, 8 * scaleFactor, 2 * scaleFactor);
+    if (this.vy === 0) {
+      let legY = this.y + this.h - 4 * scaleFactor;
+      let legX1, legX2;
+      if (frameCountRun < 10) {
+        legX1 = this.x + 4 * scaleFactor;
+        legX2 = this.x + this.w - 8 * scaleFactor;
+      } else {
+        legX1 = this.x + this.w - 8 * scaleFactor;
+        legX2 = this.x + 4 * scaleFactor;
+      }
+      fill(PALETTE.PLAYER);
+      rect(legX1, legY, 4 * scaleFactor, 4 * scaleFactor);
+      rect(legX2, legY, 4 * scaleFactor, 4 * scaleFactor);
+    } else {
+      fill(PALETTE.PLAYER);
+      ellipse(this.x + this.w / 2, this.y + this.h - 4 * scaleFactor, 6 * scaleFactor, 6 * scaleFactor);
+    }
+  }
+  jump() {
+    if (this.y >= groundY - this.h - 0.5) this.vy = this.jumpStrength;
+  }
+}
+
+/* ---------- Obstacles ---------- */
+class Obstacle {
+  constructor(type) {
+    this.type = type;
+    this.x = width + 10;
+    this.speedMultiplier = 1 + score / 12000;
+    if (this.type === 'cactus') {
+      this.w = 16 * scaleFactor;
+      this.h = 28 * scaleFactor * (1 + score / 20000);
+      this.y = groundY - this.h;
+    } else {
+      this.w = 26 * scaleFactor;
+      this.h = 18 * scaleFactor;
+      this.y = groundY - this.h - random(8, 28) * scaleFactor;
+      this.flapFrame = 0;
+    }
+  }
+  update() {
+    this.x -= (gameSpeed * this.speedMultiplier) * scaleFactor;
+    if (this.type === 'ptero') this.flapFrame = (this.flapFrame + 1) % 12;
+  }
+  show() {
+    if (this.type === 'cactus') {
+      fill(PALETTE.CACTUS);
+      rect(this.x, this.y, this.w, this.h, 3 * scaleFactor);
+    } else {
+      fill(PALETTE.PTERO);
+      ellipse(this.x + this.w / 2, this.y + this.h / 2, this.w, this.h);
+      if (this.flapFrame < 6) {
+        triangle(this.x, this.y + this.h / 2, this.x + this.w, this.y + this.h / 2, this.x + this.w / 2, this.y - 8 * scaleFactor);
+      } else {
+        triangle(this.x, this.y + this.h / 2, this.x + this.w, this.y + this.h / 2, this.x + this.w / 2, this.y + this.h + 8 * scaleFactor);
+      }
+    }
+  }
+  hits(player) {
+    return (player.x + player.w > this.x &&
+            player.x < this.x + this.w &&
+            player.y + player.h > this.y &&
+            player.y < this.y + this.h);
+  }
+}
+
+setTimeout(positionButtons, 250);
+window.addEventListener('resize', () => setTimeout(positionButtons, 100));
+</script>
+</body>
+</html>

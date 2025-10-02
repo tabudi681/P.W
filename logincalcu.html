@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Modern Login & Calculator</title>
+  <link rel="stylesheet" href="logincalcu.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+<body>
+  <video class="bg-video" autoplay loop muted playsinline>
+    <source src="image/red-ui-moewalls-com.mp4" type="video/mp4">
+    Your browser does not support the video tag.
+  </video>
+
+  <!-- LOGIN -->
+  <div class="login-container">
+    <h2>Smash Calculator</h2>
+    <p class="tagline">Calculate with Confidence, Smash the Numbers!</p>
+    <form id="loginForm">
+      <div class="input-group">
+        <input type="email" id="email" placeholder="Enter your email" required>
+        <i class="fas fa-envelope input-icon"></i>
+      </div>
+      <div class="input-group">
+        <input type="password" id="password" placeholder="Enter your password" required>
+        <i id="togglePassword" class="fas fa-eye input-icon toggle-password"></i>
+      </div>
+      <div class="remember">
+        <div class="remember-checkbox">
+          <input type="checkbox" id="rememberMe">
+          <label for="rememberMe">Remember me</label>
+        </div>
+        <a href="#" class="forgot">Forgot Password?</a>
+      </div>
+      <button type="submit" class="login-btn">Login</button>
+      <p id="loginMessage"></p>
+    </form>
+  </div>
+
+  <!-- CALCULATOR -->
+  <div id="calculator" class="calculator-container" style="display: none;">
+    <h2>Smash Calculator</h2>
+    <input type="text" id="display" placeholder="0" readonly>
+    <div class="calculator-buttons">
+      <button onclick="appendValue('7')">7</button>
+      <button onclick="appendValue('8')">8</button>
+      <button onclick="appendValue('9')">9</button>
+      <button class="operator" onclick="appendValue('/')">/</button>
+
+      <button onclick="appendValue('4')">4</button>
+      <button onclick="appendValue('5')">5</button>
+      <button onclick="appendValue('6')">6</button>
+      <button class="operator" onclick="appendValue('*')">*</button>
+
+      <button onclick="appendValue('1')">1</button>
+      <button onclick="appendValue('2')">2</button>
+      <button onclick="appendValue('3')">3</button>
+      <button class="operator" onclick="appendValue('-')">-</button>
+
+      <button onclick="appendValue('0')">0</button>
+      <button onclick="appendValue('.')">.</button>
+      <button class="clear" onclick="clearDisplay()">C</button>
+      <button class="delete" onclick="deleteLast()">Del</button>
+
+      <button class="operator" onclick="appendValue('+')">+</button>
+      <button class="equals" onclick="calculateResult()">=</button>
+    </div>
+    <button class="logout-btn" onclick="logout()"><i class="fas fa-sign-out-alt"></i> Logout</button>
+  </div>
+
+  <audio id="loginSound" preload="auto">
+    <source src="audio/success.mp3" type="audio/mpeg">
+    Your browser does not support the audio element.
+  </audio>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const loginForm = document.getElementById('loginForm');
+      const loginContainer = document.querySelector('.login-container');
+      const calculatorContainer = document.getElementById('calculator');
+      const loginMessage = document.getElementById('loginMessage');
+      const emailInput = document.getElementById('email');
+      const passwordInput = document.getElementById('password');
+      const togglePassword = document.getElementById('togglePassword');
+      const loginSound = document.getElementById('loginSound');
+      const display = document.getElementById('display');
+
+      // LOGIN VALIDATION
+      togglePassword.addEventListener('click', () => {
+        const isPassword = passwordInput.type === 'password';
+        passwordInput.type = isPassword ? 'text' : 'password';
+        togglePassword.classList.toggle('fa-eye', isPassword);
+        togglePassword.classList.toggle('fa-eye-slash', !isPassword);
+      });
+
+      loginForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        const email = emailInput.value;
+        const password = passwordInput.value;
+
+        if (!email.endsWith('@yahoo.com') && !email.endsWith('@gmail.com')) {
+          loginMessage.textContent = 'Email must be from @yahoo.com or @gmail.com.';
+          loginMessage.style.color = '#ff0000';
+          return;
+        }
+
+        if (password.length < 8 || 
+            !/[a-z]/.test(password) ||
+            !/[A-Z]/.test(password) ||
+            !/[0-9]/.test(password) ||
+            !/[^a-zA-Z0-9]/.test(password)) {
+          loginMessage.textContent = 'Password must have upper, lower, digit, symbol & 8+ chars.';
+          loginMessage.style.color = '#ff0000';
+          return;
+        }
+
+        loginMessage.textContent = 'Login successful!';
+        loginMessage.style.color = '#fff';
+        loginSound.play();
+
+        setTimeout(() => {
+          loginContainer.style.display = 'none';
+          calculatorContainer.style.display = 'flex';
+        }, 1000);
+      });
+
+      window.logout = function() {
+        calculatorContainer.style.display = 'none';
+        loginContainer.style.display = 'flex';
+        emailInput.value = '';
+        passwordInput.value = '';
+        loginMessage.textContent = '';
+        clearDisplay();
+      };
+
+      // CALCULATOR FUNCTIONS
+      window.appendValue = function(val) {
+        display.value += val;
+      };
+
+      window.clearDisplay = function() {
+        display.value = '';
+      };
+
+      window.deleteLast = function() {
+        display.value = display.value.slice(0, -1);
+      };
+
+      window.calculateResult = function() {
+        try {
+          display.value = eval(display.value); // evaluate full expression
+        } catch {
+          display.value = 'Error';
+        }
+      };
+    });
+  </script>
+</body>
+</html>
